@@ -28,8 +28,8 @@ New experiment: `scripts/new_exp.sh gemma-4-developer-agent` (copies the latest 
 | exp005 | exp001 with a 5 min cap and a prompt that edits early | 7/30 | | 277 s/task; 18 tasks hit the time limit |
 | exp006 | exp005 with prompt rules to write code raw in tool arguments, an edit_file example and recovery from a missing old_string | 4/30 | | 283 s/task; 21 timeouts; edit_file calls losing old_string fell from 66 to 31 but fewer tasks got a working edit |
 | exp007 | LoRA on clean edit steps (native, external A and B; 8192 context, histories trimmed) on exp005's config | 3/30 | | 278 s/task; 22 timeouts; no edit_file call lost old_string, yet only 3 of 18 patched tasks resolved; doubled `git grep` searching |
-| exp008 | exp005 with thinking_budget 1024 instead of 4096 | | | turns stalled for up to ~260 s while thinking; tests whether shorter thinking cuts timeouts |
-| exp009 | exp005 with thinking_budget 512 | | | same as exp008, shorter still |
+| exp008 | exp005 with thinking_budget 1024 instead of 4096 | 5/30 | | 289 s/task; 19 timeouts; no gain over exp005 |
+| exp009 | exp005 with thinking_budget 512 | 5/30 | | 251 s/task; timeouts fell from 18 to 11 and turns over 1,500 tokens from 11 to 1, but resolved did not rise; stalls of ~260 s remain |
 
 CV: `validate.py`, 30 public tasks (seed 42) on Kaggle 4x L4, tasks on Python 3.12. About a third of
 edit_file calls in exp001 and exp005 lost `old_string`: tool results reach the model JSON-escaped, it
