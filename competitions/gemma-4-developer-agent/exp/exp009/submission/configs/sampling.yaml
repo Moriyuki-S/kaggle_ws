@@ -1,0 +1,6 @@
+temperature: 0.2
+top_p: 0.95
+max_output_tokens: 8192
+thinking_config:
+  thinking_budget: 512  # exp005 used 4096; long thinking stalled turns for up to ~260 s
+  include_thoughts: true
