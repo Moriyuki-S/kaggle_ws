@@ -29,11 +29,17 @@ New experiment: `scripts/new_exp.sh gemma-4-developer-agent` (copies the latest 
 | exp006 | exp005 with prompt rules to write code raw in tool arguments, an edit_file example and recovery from a missing old_string | 4/30 | | 283 s/task; 21 timeouts; edit_file calls losing old_string fell from 66 to 31 but fewer tasks got a working edit |
 | exp007 | LoRA on clean edit steps (native, external A and B; 8192 context, histories trimmed) on exp005's config | 3/30 | | 278 s/task; 22 timeouts; no edit_file call lost old_string, yet only 3 of 18 patched tasks resolved; doubled `git grep` searching |
 | exp008 | exp005 with thinking_budget 1024 instead of 4096 | 5/30 | | 289 s/task; 19 timeouts; no gain over exp005 |
-| exp009 | exp005 with thinking_budget 512 | 5/30 | | 251 s/task; timeouts fell from 18 to 11 and turns over 1,500 tokens from 11 to 1, but resolved did not rise; stalls of ~260 s remain |
+| exp009 | exp005 with thinking_budget 512 | 5/30 | | 251 s/task; timeouts fell from 18 to 11 and turns over 1,500 tokens from 11 to 1, but resolved did not rise; the ~250 s stalls were not thinking but a hung command (see below) |
+| exp010 | exp005 with a 60 s command timeout instead of 240 s | | | every finished command took 5 s or less; rich_4006's repro hangs in an infinite loop and spent 4 of 5 min |
 
 CV: `validate.py`, 30 public tasks (seed 42) on Kaggle 4x L4, tasks on Python 3.12. About a third of
 edit_file calls in exp001 and exp005 lost `old_string`: tool results reach the model JSON-escaped, it
 writes `\n` in new_string, and the broken string swallows the next argument.
+
+v3 CV from exp006 to exp009 is biased against them. ADK ran sync tools on the event loop, so when
+rich_4006's repro hung for 240 s the three tasks beside it (rich_2725, fastapi_14964, fastapi_9555)
+froze too. exp005's counted run had rich_4006 in another batch and solved fastapi_9555. On the other
+26 tasks: exp005 6, exp006 4, exp007 3, exp008 5, exp009 5. v4 runs sync tools in threads.
 
 ## Setup
 
@@ -55,7 +61,7 @@ On Colab, everything goes to `MyDrive/Colab Notebooks/Kaggle/gemma-4-developer-a
 
 `notebooks/colab_validate.ipynb` (Colab A100) or `notebooks/kaggle/validate` (Kaggle 4x L4, see below) compares experiments on the public tasks without using a Kaggle submission. On Colab, select an A100 runtime, set `EXPS = "exp001,exp003"` (the first is the baseline), and run all. Keep `ARGS = "--num-tasks 2"` to check the setup, then clear it for 30 tasks.
 
-`validate.py` serves the official QAT model and every adapter with vLLM, then runs `swegemma eval --sandbox subprocess` through `swegemma_eval.py`, which adds the event compaction and prompt caching that scoring uses (without them, long sessions fail with `ContextWindowExceededError`). It takes limits from each `eval_config.yaml` and each adapter from `<exp>/<adapter>/` (or `<exp>/<adapter>.zip`) in the Drive folder. Results go to `validate/v3_seed<seed>/` in the Drive folder, and running again skips finished tasks.
+`validate.py` serves the official QAT model and every adapter with vLLM, then runs `swegemma eval --sandbox subprocess` through `swegemma_eval.py`, which adds the event compaction and prompt caching that scoring uses (without them, long sessions fail with `ContextWindowExceededError`) and runs sync tools in threads so that a hung command does not stall the other tasks. It takes limits from each `eval_config.yaml` and each adapter from `<exp>/<adapter>/` (or `<exp>/<adapter>.zip`) in the Drive folder. Results go to `validate/v4_seed<seed>/` in the Drive folder, and running again skips finished tasks.
 
 Before any model runs, each sampled task is run with its reference patch (a stand-in model applies it), and tasks that fail even then are replaced by the next ones: the local sandbox lacks some test dependencies of the official image (for example `inline_snapshot`, or the `pygments` version that `rich` tests expect).
 
