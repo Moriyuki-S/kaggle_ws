@@ -581,8 +581,9 @@ def main() -> None:
     model = models.pop()
 
     paths = get_paths(COMPETITION)
+    # v4: sync tools off the event loop, so a hung command no longer stalls the other tasks;
     # v3: reference-patch check and extra test packages; v2 compacted sessions as scoring does
-    root = paths.output / "validate" / f"v3_seed{args.seed}"
+    root = paths.output / "validate" / f"v4_seed{args.seed}"
     if is_kaggle() and not root.exists():
         for previous in find_kaggle_inputs(f"validate/{root.name}")[:1]:
             print(f"continuing the results in {previous}", flush=True)
