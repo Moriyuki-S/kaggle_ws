@@ -30,7 +30,7 @@ New experiment: `scripts/new_exp.sh gemma-4-developer-agent` (copies the latest 
 | exp007 | LoRA on clean edit steps (native, external A and B; 8192 context, histories trimmed) on exp005's config | 3/30 | | 278 s/task; 22 timeouts; no edit_file call lost old_string, yet only 3 of 18 patched tasks resolved; doubled `git grep` searching |
 | exp008 | exp005 with thinking_budget 1024 instead of 4096 | 5/30 | | 289 s/task; 19 timeouts; no gain over exp005 |
 | exp009 | exp005 with thinking_budget 512 | 5/30 | | 251 s/task; timeouts fell from 18 to 11 and turns over 1,500 tokens from 11 to 1, but resolved did not rise; the ~250 s stalls were not thinking but a hung command (see below) |
-| exp010 | exp005 with a 60 s command timeout instead of 240 s | | | every finished command took 5 s or less; rich_4006's repro hangs in an infinite loop and spent 4 of 5 min |
+| exp010 | exp005 with a 60 s command timeout instead of 240 s | 6/30 | | v4: exp005 7/30 on the same run. Only rich_4006 hit the limit (twice), and it still made no patch, as exp005 did with its own `timeout 5s`; the other flips (+1, -2) are run-to-run noise. Kept as a safeguard, not a gain |
 
 CV: `validate.py`, 30 public tasks (seed 42) on Kaggle 4x L4, tasks on Python 3.12. About a third of
 edit_file calls in exp001 and exp005 lost `old_string`: tool results reach the model JSON-escaped, it
@@ -40,6 +40,9 @@ v3 CV from exp006 to exp009 is biased against them. ADK ran sync tools on the ev
 rich_4006's repro hung for 240 s the three tasks beside it (rich_2725, fastapi_14964, fastapi_9555)
 froze too. exp005's counted run had rich_4006 in another batch and solved fastapi_9555. On the other
 26 tasks: exp005 6, exp006 4, exp007 3, exp008 5, exp009 5. v4 runs sync tools in threads.
+In v4 fastapi_9555 resolved again beside rich_4006, and no turn stalled without thinking.
+Identical configs flip 2 to 3 of 30 tasks between runs (exp005 v3 vs v4, and exp005 vs exp010 outside
+rich_4006), so a difference of 1 or 2 resolved tasks is noise.
 
 ## Setup
 
