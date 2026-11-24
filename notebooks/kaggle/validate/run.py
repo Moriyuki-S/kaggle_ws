@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 COMPETITION = "gemma-4-developer-agent"
-ARGS = "--exps exp005,exp011 --num-tasks 60"  # the first is the baseline; drop --num-tasks for 30
+ARGS = "--exps exp005 --offset 60 --num-tasks 200 --samples 4"  # rollouts for exp012 (RFT); validation: "--exps exp005,exp011 --num-tasks 60"
 REPO_DIR = "/tmp/kaggle_ws"
 
 # 4x L4 runs without internet, so the code comes from the kaggle-ws-code dataset.

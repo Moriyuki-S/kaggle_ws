@@ -8,6 +8,10 @@ replaced by the next ones. One vLLM server then serves the official QAT model an
 adapter, and `swegemma eval` runs each experiment on the same tasks.
 Finished tasks are kept on Drive (or in the Kaggle output, when that is attached to the next
 run), so running again continues where it stopped.
+
+Rollout mode (`--offset 60 --samples 4`) collects training data for the LoRA instead: it skips the
+first tasks (the validation set), runs every experiment several times on the rest, writes each
+sample to rollouts/<exp>/s<k>/, and skips the comparison.
 """
 
 import argparse
@@ -482,6 +486,7 @@ def select_tasks(eval_python, candidates, count, data_dir, gold_dir, submission,
 def evaluate_experiment(
     eval_python: Path, exp: str, sample: list[dict], data_dir: Path, results_dir: Path, args
 ) -> None:
+    results_dir.mkdir(parents=True, exist_ok=True)
     todo = [t for t in sample if t["instance_id"] not in read_results(results_dir)]
     if not todo:
         print(f"{exp}: every task is finished", flush=True)
@@ -570,6 +575,14 @@ def main() -> None:
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--repos", nargs="+", default=list(DEFAULT_REPOS))
+    parser.add_argument(
+        "--offset", type=int, default=0,
+        help="Skip this many tasks of the fixed order (the validation set) and use the rest.",
+    )  # fmt: skip
+    parser.add_argument(
+        "--samples", type=int, default=1,
+        help="Rollout mode when above 1: run each experiment this many times, no comparison.",
+    )  # fmt: skip
     args = parser.parse_args()
 
     exps = args.exps.split(",")
@@ -597,20 +610,26 @@ def main() -> None:
     server_python, eval_python, model_dir = prepare_machine(model, paths.data)
     submission = COMPETITION_DIR / "exp" / exps[0] / "submission"
     sample = select_tasks(
-        eval_python, candidates, args.num_tasks, paths.data, root / "gold", submission,
-        args.concurrency,
-    )  # fmt: skip
+        eval_python, candidates, args.offset + args.num_tasks, paths.data, root / "gold",
+        submission, args.concurrency,
+    )[args.offset :]  # fmt: skip
     print(f"{len(sample)} tasks: {[t['instance_id'] for t in sample]}", flush=True)
 
-    for exp in exps:
-        (root / exp).mkdir(parents=True, exist_ok=True)
+    rollout = args.samples > 1
+    # samples outermost, so that a session cut short still covers every task
+    runs = [
+        (exp, root / "rollouts" / exp / f"s{k}" if rollout else root / exp)
+        for k in range(1, args.samples + 1)
+        for exp in exps
+    ]
     server = start_server(server_python, model_dir, model, adapters, root / "vllm.log", gpus)
     try:
-        for exp in exps:
-            evaluate_experiment(eval_python, exp, sample, paths.data, root / exp, args)
+        for exp, results_dir in runs:
+            evaluate_experiment(eval_python, exp, sample, paths.data, results_dir, args)
     finally:
         server.terminate()
-    compare(exps, root)
+    if not rollout:
+        compare(exps, root)
     print(f"results: {root}", flush=True)
 
 
