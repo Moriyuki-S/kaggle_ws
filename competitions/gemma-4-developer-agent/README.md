@@ -26,7 +26,7 @@ New experiment: `scripts/new_exp.sh gemma-4-developer-agent` (copies the latest 
 | exp002 | Kaggle L4x4 memory and speed test for LoRA training (bf16); 12k context ran out of memory | | | smoke only |
 | exp003 | LoRA (nf4, r=16, alpha=16, native + external A, 6144 context) on exp001's config | 7/30 | no score | val_nll 0.471 to 0.361; 7 tasks hit the 80-turn limit |
 | exp004 | exp003 with a 5 min cap to fit the 12 h limit (submitted only) | | 0.13 | exp003 timed out on Kaggle with 8 min per task |
-| exp005 | exp001 with a 5 min cap and a prompt that edits early | 7/30 | pending | 277 s/task; 18 tasks hit the time limit |
+| exp005 | exp001 with a 5 min cap and a prompt that edits early | 7/30 | 0.17 | 277 s/task; 18 tasks hit the time limit; same LB as exp001 within the 12 h limit |
 | exp006 | exp005 with prompt rules to write code raw in tool arguments, an edit_file example and recovery from a missing old_string | 4/30 | | 283 s/task; 21 timeouts; edit_file calls losing old_string fell from 66 to 31 but fewer tasks got a working edit |
 | exp007 | LoRA on clean edit steps (native, external A and B; 8192 context, histories trimmed) on exp005's config | 3/30 | | 278 s/task; 22 timeouts; no edit_file call lost old_string, yet only 3 of 18 patched tasks resolved; doubled `git grep` searching |
 | exp008 | exp005 with thinking_budget 1024 instead of 4096 | 5/30 | | 289 s/task; 19 timeouts; no gain over exp005 |
