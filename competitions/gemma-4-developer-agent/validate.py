@@ -11,11 +11,14 @@ run), so running again continues where it stopped.
 
 Rollout mode (`--offset 60 --samples 4`) collects training data for the LoRA instead: it skips the
 first tasks (the validation set), runs every experiment several times on the rest, writes each
-sample to rollouts/<exp>/s<k>/, and skips the comparison.
+sample to rollouts/<exp>/s<k>/, and skips the comparison. A proxy in front of vLLM then records
+the exact prompt and sampled token ids of every model call in llm_calls.jsonl.gz next to the
+traces, as training on re-rendered traces would miss the thoughts and the compaction.
 """
 
 import argparse
 import concurrent.futures
+import gzip
 import json
 import math
 import os
@@ -84,6 +87,7 @@ OFFLINE_ENV = "kaggle-ws-eval-wheels"
 QAT_MIRROR = "gemma-4-31b-w4a16-ct-mirror"
 QAT_BYTES = 23_265_352_448
 PORT = 8000
+PROXY_PORT = 8001
 # Warming up vLLM's default of 256 sequences ran out of memory on 4x L4; the agents send only
 # a few requests at a time. This changes scheduling, not the outputs.
 MAX_NUM_SEQS = 32
@@ -499,7 +503,10 @@ def evaluate_experiment(
 
     submission = COMPETITION_DIR / "exp" / exp / "submission"
     command = eval_command(eval_python, tasks_path, data_dir, submission, run_dir, args.concurrency)
-    env = eval_env(PORT)
+    logger = getattr(args, "token_logger", None)
+    if logger is not None:
+        logger.path = run_dir / "llm_calls.jsonl.gz"
+    env = eval_env(PROXY_PORT if logger is not None else PORT)
     log = run_dir / "eval.log"
     print(f"{exp}: {len(todo)} tasks, concurrency {args.concurrency}; log: {log}", flush=True)
     began = time.time()
@@ -526,6 +533,83 @@ def report_progress(exp: str, run_dir: Path, seen: int, total: int, began: float
             flush=True,
         )
     return max(seen, len(rows))
+
+
+class TokenLogger:
+    """Forwards chat requests to vLLM, asking for token ids, and logs them per run directory."""
+
+    def __init__(self) -> None:
+        self.path: Path | None = None
+        self.lock = threading.Lock()
+        self.streamed = 0
+        logger = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args) -> None:
+                pass
+
+            def do_GET(self) -> None:
+                self.forward(None)
+
+            def do_POST(self) -> None:
+                self.forward(self.rfile.read(int(self.headers["Content-Length"])))
+
+            def forward(self, data: bytes | None) -> None:
+                body = json.loads(data) if data else None
+                logged = isinstance(body, dict) and "messages" in body and not body.get("stream")
+                if isinstance(body, dict) and body.get("stream"):
+                    logger.streamed += 1
+                status, payload = self.send_on(json.dumps({**body, "return_token_ids": True}).encode()
+                                               if logged else data)  # fmt: skip
+                if logged and status == 400:  # a vLLM without return_token_ids: log the text
+                    status, payload = self.send_on(data)
+                if logged and status == 200:
+                    payload = logger.record(body, json.loads(payload))
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def send_on(self, data: bytes | None) -> tuple[int, bytes]:
+                request = urllib.request.Request(
+                    f"http://127.0.0.1:{PORT}{self.path}", data=data,
+                    headers={"Content-Type": "application/json"},
+                    method="POST" if data is not None else "GET",
+                )  # fmt: skip
+                try:
+                    with urllib.request.urlopen(request, timeout=3600) as response:
+                        return response.status, response.read()
+                except urllib.error.HTTPError as error:
+                    return error.code, error.read()
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", PROXY_PORT), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def record(self, request: dict, reply: dict) -> bytes:
+        """Log the ids, then strip them so that the harness sees an ordinary reply."""
+        prompt_ids = reply.pop("prompt_token_ids", None)
+        choices = reply.get("choices") or [{}]
+        token_ids = [choice.pop("token_ids", None) for choice in choices]
+        users = [m for m in request["messages"] if m.get("role") == "user"]
+        first_user = users[0].get("content") if users else None
+        if isinstance(first_user, list):
+            first_user = " ".join(str(part.get("text", "")) for part in first_user)
+        row = {
+            "time": time.time(),
+            "issue_head": str(first_user or "")[:2000],
+            "messages": None if prompt_ids else request["messages"],
+            "prompt_token_ids": prompt_ids,
+            "token_ids": token_ids[0],
+            "finish_reason": choices[0].get("finish_reason"),
+            "message": choices[0].get("message"),
+            "usage": reply.get("usage"),
+        }
+        with self.lock:
+            if self.path is not None:
+                with gzip.open(self.path, "at") as stream:
+                    stream.write(json.dumps(row) + "\n")
+        return json.dumps(reply).encode()
 
 
 def sign_test(wins: int, losses: int) -> float:
@@ -623,11 +707,14 @@ def main() -> None:
         for exp in exps
     ]
     server = start_server(server_python, model_dir, model, adapters, root / "vllm.log", gpus)
+    args.token_logger = TokenLogger() if rollout else None
     try:
         for exp, results_dir in runs:
             evaluate_experiment(eval_python, exp, sample, paths.data, results_dir, args)
     finally:
         server.terminate()
+    if rollout and args.token_logger.streamed:
+        print(f"warning: {args.token_logger.streamed} streamed calls were not logged", flush=True)
     if not rollout:
         compare(exps, root)
     print(f"results: {root}", flush=True)
