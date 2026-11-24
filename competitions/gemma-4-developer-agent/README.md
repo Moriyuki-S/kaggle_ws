@@ -32,6 +32,7 @@ New experiment: `scripts/new_exp.sh gemma-4-developer-agent` (copies the latest 
 | exp008 | exp005 with thinking_budget 1024 instead of 4096 | 5/30 | | 289 s/task; 19 timeouts; no gain over exp005 |
 | exp009 | exp005 with thinking_budget 512 | 5/30 | | 251 s/task; timeouts fell from 18 to 11 and turns over 1,500 tokens from 11 to 1, but resolved did not rise; the ~250 s stalls were not thinking but a hung command (see below) |
 | exp010 | exp005 with a 60 s command timeout instead of 240 s | 6/30 | | v4: exp005 7/30 on the same run. Only rich_4006 hit the limit (twice), and it still made no patch, as exp005 did with its own `timeout 5s`; the other flips (+1, -2) are run-to-run noise. Kept as a safeguard, not a gain |
+| exp011 | exp005 with a literal Requirements block before editing, one check with the issue's example and the module's tests, and no rewrite of a passing fix | | | targets wrong patches: of exp005's 10, 3 were scratch files only, 2 the wrong file and 5 the right file with a wrong or narrow fix; validated on 60 tasks |
 
 CV: `validate.py`, 30 public tasks (seed 42) on Kaggle 4x L4, tasks on Python 3.12. About a third of
 edit_file calls in exp001 and exp005 lost `old_string`: tool results reach the model JSON-escaped, it
