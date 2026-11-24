@@ -14,7 +14,7 @@ from pathlib import Path
 
 COMPETITION = "gemma-4-developer-agent"
 EXP = "exp012"
-ARGS = "--time-limit-hours 10.5"  # "--smoke" measures speed and memory; Kaggle stops a session at 12 h
+ARGS = "--max-context 8192 --max-train-steps 420 --time-limit-hours 10.5"  # 709 steps exist; ~80 s/step on 4x L4. "--smoke" measures speed and memory
 REPO_DIR = "/tmp/kaggle_ws"
 
 # 4x L4 runs without internet, so the code comes from the kaggle-ws-code dataset.

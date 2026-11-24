@@ -235,14 +235,22 @@ def read_rollouts(rollouts: Path, tasks_path: Path) -> list[dict]:
             for line in results_path.read_text().splitlines():
                 row = json.loads(line)
                 results[row["instance_id"]] = row
+            # After compaction the first user message is a summary instead of the issue; the
+            # summary is the reply of an earlier call of the same task, logged before it.
+            summaries: dict[str, str] = {}
             with gzip.open(calls_path, "rt") as stream:
                 for line in stream:
                     call = json.loads(line)
                     issue = call["issue_head"]
                     found = [i for i, head in heads.items() if i in results and head in issue]
+                    if not found:
+                        found = list({i for text, i in summaries.items() if text in issue})
                     if len(found) != 1:
                         unmatched += 1
                         continue
+                    reply = ((call.get("message") or {}).get("content") or "").strip()
+                    if len(reply) >= 100:
+                        summaries[reply[:200]] = found[0]
                     key = (sample.name, found[0])
                     record = trajectories.setdefault(
                         key, {"task": found[0], "resolved": results[found[0]]["resolved"],
