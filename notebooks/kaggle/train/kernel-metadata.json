@@ -10,10 +10,12 @@
   "enable_internet": false,
   "dataset_sources": [
     "hotcoffee012/kaggle-ws-code",
-    "metric/gemma-4-developer-agent-wheelhouse",
-    "dmitriigluzdov/gemma-4-serving-and-lora-verification-kit"
+    "metric/gemma-4-developer-agent-wheelhouse"
   ],
-  "kernel_sources": [],
+  "kernel_sources": [
+    "hotcoffee012/gemma-4-validate",
+    "hotcoffee012/gemma-4-lora-train"
+  ],
   "competition_sources": [
     "gemma-4-developer-agent"
   ],
